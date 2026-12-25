@@ -232,6 +232,10 @@ table.tbl { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
 #welcome .words { position: relative; text-align: center; font-size: 27px; font-weight: 400; color: var(--text-2); letter-spacing: -.01em; line-height: 1.2; padding: 0 24px; }
 #welcome .who { font-size: 62px; font-weight: 300; letter-spacing: -.045em; color: var(--text); line-height: 1.1; margin-top: 4px; overflow-wrap: anywhere; }
 
+.code { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; -webkit-user-select: all; user-select: all; }
+.code span { text-align: center; font-size: 23px; letter-spacing: .06em; padding: 13px 0; border-radius: 12px; background: var(--card-2); }
+.btn:disabled { opacity: .6; }
+
 /* tab bar */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; padding: 26px 0 calc(var(--safe-b) + 6px);

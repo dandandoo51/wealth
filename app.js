@@ -53,6 +53,7 @@ function migrate(d) {
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { toast('Could not save on this device'); }
+  queueBackup();
 }
 function touch() { S.updated = today(); save(); }
 
@@ -357,9 +358,10 @@ function metalCard(t) {
 function pageHome() {
   const t = totals(), snaps = snapsAsc();
   if (!S.accounts.length && !S.snapshots.length) {
-    return header('Welcome', 'Everything you enter stays on this phone. Nothing is sent anywhere.') + `
+    return header('Welcome', 'Your figures are kept on this phone. Nothing leaves it unless you turn on online backup, and then it is locked first.') + `
       <div class="btns"><button class="btn primary" data-act="importData">Import backup</button>
-        <button class="btn" data-act="addAccount" data-id="cash">Start fresh</button></div>`;
+        <button class="btn" data-act="addAccount" data-id="cash">Start fresh</button></div>
+      <div class="btns" style="margin-top:0"><button class="btn" data-act="cloudJoin">Use a recovery code</button></div>`;
   }
   // compare with the last snapshot that differs, so saving one doesn't leave this at S$0
   const past = [...snaps].reverse().filter(s => s.date < today());
@@ -373,7 +375,7 @@ function pageHome() {
       : `${delta >= 0 ? 'Up' : 'Down'} <span class="${delta >= 0 ? 'pos' : 'neg'}">${money(Math.abs(delta))}</span> since ${fmtDate(prev.date, true)}`}</div>
     <div class="wallet">${cards.map(k => `<button class="wcard k-${k}" data-act="page" data-id="w-${k}" data-morph="w-${k}">
       <span class="line"><span>${cardLabel(k)}</span>${money(cardValue(k, t))}</span></button>`).join('')}</div>
-    ${stale >= 6 ? `<div class="nudge"><span>${stale} months since your last snapshot</span><button class="link" data-act="snapshot">Save one</button></div>` : ''}`;
+    ${stale >= 6 ? `<div class="nudge"><span>${stale} months since your last snapshot</span><button class="link" data-act="snapshot">Save one</button></div>` : ''}${cloudNudge()}`;
 }
 
 // Recorded history of one figure plus a live "now" point.
@@ -692,7 +694,7 @@ function pageMore() {
   ];
   return header('More') + items.map(([id, l, m]) =>
     `<button class="row" data-act="page" data-id="${id}"><div class="main">${l}</div><div class="val muted">${m}</div>${ICON.chev}</button>`).join('') + `
-    <p class="small muted" style="margin-top:24px">Your data lives only on this phone. Export a backup now and then.</p>`;
+    <p class="small muted" style="margin-top:24px">${C ? 'Your data is on this phone, with a locked copy saved online.' : 'Your data lives only on this phone. Turn on online backup in Settings to protect it.'}</p>`;
 }
 
 const annualPremium = p => (+p.premium || 0) * ({ monthly: 12, quarterly: 4, 'half-yearly': 2, yearly: 1, single: 0 }[p.freq] ?? 12);
@@ -769,7 +771,8 @@ function pageSettings() {
       <div class="field"><label>Look</label><span class="seg">${['dark', 'light', 'auto'].map(x => `<button class="${theme === x ? 'on' : ''}" data-act="theme" data-id="${x}">${x[0].toUpperCase() + x.slice(1)}</button>`).join('')}</span></div>
       ${window.DeviceOrientationEvent && navigator.maxTouchPoints ? `<div class="field"><label for="tilt">Metal card moves with your phone</label><input id="tilt" type="checkbox" ${S.prefs.tilt ? 'checked' : ''}></div>` : ''}
     </div>
-    <div class="card"><h3>Backup</h3>
+    ${cloudCard()}
+    <div class="card"><h3>Backup file</h3>
       <button class="row" data-act="exportData"><div class="main"><div class="title">Export backup</div><div class="meta">Save a file to iCloud Drive or Files</div></div>${ICON.chev}</button>
       <button class="row" data-act="importData"><div class="main"><div class="title">Import backup</div><div class="meta">Replaces everything on this phone</div></div>${ICON.chev}</button>
       <button class="row" data-act="resetAll"><div class="main neg">Erase all data</div></button>
@@ -1120,6 +1123,7 @@ function importData() {
       const d = JSON.parse(await inp.files[0].text());
       if (!Array.isArray(d.accounts) || !Array.isArray(d.snapshots)) throw new Error('bad');
       if (S.accounts.length && !confirm('Replace all data on this device with this backup?')) return;
+      cloudFresh = true;
       S = normalise(d); save(); applyTheme(); ui.page = null; ui.stack = []; ui.tab = 'home'; render(); entrance(); toast('Backup imported', 'done');
     } catch { toast("That file isn't a Wealth backup", 'bad'); }
   };
@@ -1173,6 +1177,7 @@ function applyTheme() {
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => S && applyTheme());
 
 const ACT = {
+  ...CLOUD_ACT,
   tab: id => { if (id === ui.tab && !ui.page) return window.scrollTo({ top: 0, behavior: 'smooth' }); go(() => { ui.tab = id; ui.page = null; ui.stack = []; }); },
   page: id => { if (id === ui.page) return; go(() => { ui.stack.push([ui.page, scrollY]); ui.page = id; }, id); },
   back: () => {
@@ -1200,7 +1205,7 @@ const ACT = {
   deleteSnap: id => { if (confirm('Delete this snapshot?')) { S.snapshots = S.snapshots.filter(s => s.id !== id); save(); closeSheet(); render(true); } },
   closeSheet, sheetSave: () => sheetSave?.onSave?.(), sheetDelete: () => sheetSave?.onDelete?.(),
   exportData, importData,
-  resetAll: () => { if (confirm('Erase everything on this device? Export a backup first if you might need it.')) { S = normalise(blank()); save(); applyTheme(); ui.page = null; ui.stack = []; ui.tab = 'home'; render(); } },
+  resetAll: () => { if (confirm(C ? 'Erase everything on this phone? This also turns off online backup here. Your online copies stay, and your recovery code brings them back, so make sure you have it.' : 'Erase everything on this device? Export a backup first if you might need it.')) { C = null; saveC(); S = normalise(blank()); save(); applyTheme(); ui.page = null; ui.stack = []; ui.tab = 'home'; render(); } },
 };
 
 document.addEventListener('click', e => {
