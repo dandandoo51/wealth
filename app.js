@@ -900,8 +900,10 @@ function engrave() {
 }
 // Some iPhones draw a Home Screen app under the clock without reporting it (same fix as my other apps).
 function fitStatusBar() {
-  const root = document.documentElement; root.style.removeProperty('--sb');
+  const root = document.documentElement; root.style.removeProperty('--sb'); root.style.removeProperty('--full');
   if (!/iPhone|iPod/.test(navigator.userAgent) || !(navigator.standalone || matchMedia('(display-mode: standalone)').matches)) return;
+  // iPhones lift bottom bars by the height of the clock on pages too short to scroll, so every page is made a touch taller than the screen.
+  if (innerHeight > innerWidth) root.style.setProperty('--full', Math.max(screen.width, screen.height) + 'px');
   const probe = document.createElement('div');
   probe.style.cssText = 'position:fixed;top:0;height:env(safe-area-inset-top,0px);width:1px;visibility:hidden';
   document.body.append(probe); const inset = probe.getBoundingClientRect().height; probe.remove();
@@ -915,6 +917,7 @@ function fitStatusBar() {
 let sheetSave = null;
 function openSheet(title, body, { onSave, onDelete, saveLabel = 'Save' } = {}) {
   const sh = $('#sheet');
+  sh.style.transition = sh.style.transform = $('#backdrop').style.transition = $('#backdrop').style.opacity = '';
   sh.scrollTop = 0;
   sh.innerHTML = `<div class="grab"></div><div class="sh-head"><button class="link" data-act="closeSheet">${onSave ? 'Cancel' : 'Close'}</button><h2>${esc(title)}</h2>
     ${onSave ? `<button class="link" data-act="sheetSave">${saveLabel}</button>` : '<span style="width:56px"></span>'}</div>
@@ -922,7 +925,9 @@ function openSheet(title, body, { onSave, onDelete, saveLabel = 'Save' } = {}) {
   sheetSave = { onSave, onDelete };
   $('#backdrop').classList.add('on'); sh.classList.add('on');
 }
-function closeSheet() { $('#sheet').classList.remove('on'); $('#backdrop').classList.remove('on'); sheetSave = null; }
+function closeSheet() {
+  if ($('#sheet').contains(document.activeElement)) document.activeElement.blur();
+  $('#sheet').classList.remove('on'); $('#backdrop').classList.remove('on'); sheetSave = null; }
 
 function formBody(fields, d) {
   return `<div class="card">${fields.map(f => {
@@ -1204,6 +1209,49 @@ document.addEventListener('click', e => {
   if (b.dataset.tab) return ACT.tab(b.dataset.tab);
   ACT[b.dataset.act]?.(b.dataset.id, b);
 });
+/* Pull a sheet down to close it, the same as Cancel: from its top edge any time, or from anywhere once it is scrolled to the top. */
+(() => {
+  const sh = $('#sheet'), bd = $('#backdrop'); let g = null;
+  sh.addEventListener('touchstart', e => {
+    g = null;
+    if (e.touches.length > 1 || !sh.classList.contains('on')) return;
+    const p = e.touches[0], top = !!e.target.closest('.grab, .sh-head');
+    // a scrolled text box keeps its own scrolling
+    if (!top && (sh.scrollTop > 0 || (e.target.matches('textarea') && e.target.scrollTop > 0))) return;
+    g = { x0: p.clientX, y0: p.clientY, y: 0, v: 0, t: e.timeStamp, top };
+  }, { passive: true });
+  sh.addEventListener('touchmove', e => {
+    if (!g || e.touches.length > 1) { if (sh.scrollHeight <= sh.clientHeight + 1 && e.cancelable) e.preventDefault(); return; }
+    const p = e.touches[0], dy = p.clientY - g.y0, dx = p.clientX - g.x0;
+    if (!g.on) {
+      if (Math.abs(dx) > Math.abs(dy) || !e.cancelable) { g = null; return; }
+      if (dy <= 0) { if (g.top || sh.scrollHeight <= sh.clientHeight + 1) e.preventDefault(); else if (dy < -4) g = null; return; }
+      e.preventDefault();
+      if (dy < 6) return;
+      g.on = true; g.y0 += 6;
+      if (sh.contains(document.activeElement)) document.activeElement.blur();
+      sh.style.transition = bd.style.transition = 'none';
+    }
+    e.preventDefault();
+    const y = Math.max(0, p.clientY - g.y0), dt = e.timeStamp - g.t;
+    if (dt > 0) g.v = .6 * (y - g.y) / dt + .4 * g.v;
+    g.y = y; g.t = e.timeStamp;
+    sh.style.transform = `translateY(${y}px)`; bd.style.opacity = 1 - y / sh.offsetHeight;
+  }, { passive: false });
+  const end = cancelled => {
+    const q = g; g = null; if (!q?.on) return;
+    const H = sh.offsetHeight, shut = !cancelled && (q.v > .5 || (q.y > H * .3 && q.v > -.2));
+    const ms = still.matches ? 0 : clamp((shut ? H - q.y : q.y) / Math.max(Math.abs(q.v), 1.3), 140, 320);
+    sh.style.transition = `transform ${ms}ms cubic-bezier(.25,.75,.35,1), visibility 0s ${shut ? ms : 0}ms`; bd.style.transition = `opacity ${ms}ms`;
+    sh.style.transform = shut ? 'translateY(105%)' : 'none'; bd.style.opacity = shut ? 0 : 1;
+    if (shut) closeSheet();
+    const mark = sh.firstElementChild;
+    setTimeout(() => { if (!g?.on && sh.firstElementChild === mark) sh.style.transition = sh.style.transform = bd.style.transition = bd.style.opacity = ''; }, ms + 30);
+  };
+  sh.addEventListener('touchend', () => end(false));
+  sh.addEventListener('touchcancel', () => end(true));
+  bd.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+})();
 /* Swipe in from the left edge to go back, with the previous page waiting underneath. */
 (() => {
   let g = null;
