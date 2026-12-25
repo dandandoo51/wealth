@@ -1,6 +1,6 @@
 // Offline cache for the app shell. Bump VERSION whenever app files change.
-const VERSION = 'wealth-v2';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+const VERSION = 'wealth-v3';
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'fonts/figtree.woff2', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
