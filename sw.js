@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION whenever app files change.
-const VERSION = 'wealth-v4';
+const VERSION = 'wealth-v5';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'fonts/figtree.woff2', 'manifest.webmanifest', 'icons/metal-180.png', 'icons/metal-192.png', 'icons/metal-512.png'];
 
 self.addEventListener('install', e => {

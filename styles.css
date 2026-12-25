@@ -25,13 +25,13 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html { background: var(--bg); }
+html { background: var(--bg); overscroll-behavior: none; }
 body {
   margin: 0; color: var(--text); min-height: 100svh;
   font: 400 17px/1.4 Figtree, -apple-system, system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%;
-  overscroll-behavior-y: none;
+  overscroll-behavior: none;
 }
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: radial-gradient(120% 60% at 50% 0, var(--glow), var(--bg) 62%); }
 /* keeps scrolled content out from under the iPhone clock */
@@ -215,6 +215,22 @@ table.tbl { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
 .empty { text-align: center; color: var(--text-3); padding: 28px 0; }
 .nudge { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 26px; font-size: 16px; color: var(--text-2); }
 .notes { width: 100%; min-height: 62svh; border: 0; background: transparent; line-height: 1.55; outline: none; resize: none; padding: 0; }
+
+/* swipe back */
+#under { display: none; position: fixed; inset: 0; z-index: 1; overflow: hidden; background: radial-gradient(120% 60% at 50% 0, var(--glow), var(--bg) 62%); pointer-events: none; }
+#under .shade { position: absolute; inset: 0; background: #010c08; }
+.swiping #under { display: block; }
+.swiping { overflow-x: clip; }
+.swiping #view { position: relative; z-index: 2; min-height: 100svh; will-change: transform; background: radial-gradient(120% 60% at 50% 0, var(--glow), var(--bg) 62%) 0 0 / 100vw 100vh no-repeat, linear-gradient(var(--bg), var(--bg)); box-shadow: -14px 0 34px -4px rgba(1,12,8,.7); }
+.settling #view, .settling #under .view { transition: transform var(--ms, .25s) cubic-bezier(.25,.75,.35,1); }
+.settling #under .shade { transition: opacity var(--ms, .25s); }
+
+/* welcome */
+#welcome { position: fixed; inset: 0; z-index: 50; width: 100%; overflow: hidden; display: grid; place-items: center; background: radial-gradient(120% 60% at 50% 0, var(--glow), var(--bg) 62%); transition: opacity .45s, filter .45s; }
+#welcome.out { opacity: 0; filter: blur(8px); pointer-events: none; }
+#welcome .ros { position: absolute; left: 50%; top: 50%; width: 620px; height: 620px; margin: -310px 0 0 -310px; opacity: .3; background: linear-gradient(115deg, #aeb6b3, #f3f5f4 45%, #7f8c86); -webkit-mask: var(--rosette) center / contain no-repeat; mask: var(--rosette) center / contain no-repeat; }
+#welcome .words { position: relative; text-align: center; font-size: 27px; font-weight: 400; color: var(--text-2); letter-spacing: -.01em; line-height: 1.2; padding: 0 24px; }
+#welcome .who { font-size: 62px; font-weight: 300; letter-spacing: -.045em; color: var(--text); line-height: 1.1; margin-top: 4px; overflow-wrap: anywhere; }
 
 /* tab bar */
 .tabbar {

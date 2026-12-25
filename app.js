@@ -846,6 +846,21 @@ function entrance() {
   $('.wallet')?.animate([{ opacity: 0 }, {}], { duration: 500, delay: 160, easing: 'ease-out', fill: 'backwards' });
   document.querySelectorAll('.wcard').forEach((c, i) => c.animate([{ transform: `translateY(${60 + i * 34}px)` }, {}], { duration: 800, delay: 160, easing: EASE, fill: 'backwards' }));
 }
+// "Welcome Danish" for about two and a half seconds each time the app starts afresh. Tap to skip.
+function welcome() {
+  const w = $('#welcome');
+  if (!S.accounts.length && !S.snapshots.length) { w.remove(); return entrance(); }
+  const name = String(S.profile.name || '').trim().split(/\s+/)[0];
+  const letters = s => [...s].map(ch => `<span class="dg">${esc(ch)}</span>`).join('');
+  w.innerHTML = `<div class="ros"></div><div class="words"><div>${letters('Welcome')}</div>${name ? `<div class="who">${letters(name)}</div>` : ''}</div>`;
+  w.setAttribute('aria-label', `Welcome${name ? ' ' + name : ''}. Tap to continue.`);
+  if (!still.matches) {
+    w.querySelectorAll('.dg').forEach((d, i) => d.animate([{ opacity: 0, filter: 'blur(10px)', transform: 'translateY(.3em)' }, {}], { duration: 800, delay: 120 + i * 48, easing: EASE, fill: 'backwards' }));
+    $('.ros', w).animate([{ opacity: 0, transform: 'rotate(-24deg) scale(.9)' }, {}], { duration: 2600, easing: 'cubic-bezier(.2,.6,.3,1)' });
+  }
+  const done = () => { clearTimeout(timer); w.onclick = null; w.classList.add('out'); entrance(); setTimeout(() => w.remove(), 460); };
+  const timer = setTimeout(done, 2200); w.onclick = done;
+}
 function lean(x, y) {   // x, y from -1 to 1
   const m = $('.metal'); if (!m) return;
   m.style.setProperty('--ry', x * 6 + 'deg'); m.style.setProperty('--rx', -y * 5 + 'deg'); m.style.setProperty('--mx', 50 - x * 50 + '%');
@@ -1189,6 +1204,65 @@ document.addEventListener('click', e => {
   if (b.dataset.tab) return ACT.tab(b.dataset.tab);
   ACT[b.dataset.act]?.(b.dataset.id, b);
 });
+/* Swipe in from the left edge to go back, with the previous page waiting underneath. */
+(() => {
+  let g = null;
+  const view = $('#view'), under = $('#under');
+  const place = x => {
+    view.style.transform = `translateX(${x}px)`;
+    under.firstElementChild.style.transform = `translate(${(x / innerWidth - 1) * innerWidth * .28}px, ${-g.y}px)`;
+    under.lastElementChild.style.opacity = .45 * (1 - x / innerWidth);
+  };
+  const reset = () => { document.body.classList.remove('swiping'); view.style.transform = view.style.backgroundPosition = ''; under.innerHTML = ''; g = null; };
+  const settle = (x, ms) => { document.body.classList.add('settling'); void view.offsetWidth; view.style.setProperty('--ms', ms + 'ms'); under.style.setProperty('--ms', ms + 'ms'); place(x); };
+  addEventListener('touchstart', e => {
+    if (g?.ending) return;
+    if (e.touches.length > 1) { if (g?.on) finish(false); else g = null; return; }
+    const p = e.touches[0], edge = e.target.closest('.chart') ? 24 : 44;
+    g = null;
+    if (p.clientX > edge || $('#welcome') || e.target.closest('.tabbar, input, select, textarea')) return;
+    if ($('#sheet').classList.contains('on') ? sheetSave?.onSave : !ui.page) return;   // forms close with Cancel, so edits aren't lost by accident
+    g = { x0: p.clientX, y0: p.clientY, x: 0, v: 0, t: e.timeStamp, sheet: $('#sheet').classList.contains('on') };
+  }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (!g || g.ending) return;
+    const p = e.touches[0], dx = p.clientX - g.x0, dy = p.clientY - g.y0;
+    if (!g.on) {
+      if (Math.abs(dy) > 10 && Math.abs(dy) > dx) { g = null; return; }
+      if (dx < 8) return;
+      g.on = true; g.x0 += 8;
+      if (!g.sheet) {
+        document.activeElement?.blur?.();
+        document.querySelectorAll('.chart.active').forEach(el => el._clear?.());
+        const [page, y] = ui.stack[ui.stack.length - 1] || [null, 0];
+        g.y = y;
+        under.innerHTML = `<div class="view">${PAGES[page || ui.tab]()}</div><div class="shade"></div>`;
+        view.style.backgroundPosition = `0 ${scrollY}px, 0 0`;
+        document.body.classList.add('swiping');
+      }
+    }
+    e.preventDefault();
+    const x = clamp(p.clientX - g.x0, 0, innerWidth), dt = e.timeStamp - g.t;
+    if (dt > 0) g.v = .6 * (x - g.x) / dt + .4 * g.v;
+    g.x = x; g.t = e.timeStamp;
+    if (!g.sheet) place(x);
+  }, { passive: false });
+  const finish = ok => {
+    if (!g?.on) { g = null; return; }
+    if (g.sheet) { if (ok) closeSheet(); g = null; return; }
+    g.ending = true;
+    const ms = still.matches ? 0 : clamp((ok ? innerWidth - g.x : g.x) / Math.max(Math.abs(g.v), 1.1), 120, 300);
+    settle(ok ? innerWidth : 0, ms);
+    setTimeout(() => {
+      const y = g.y;
+      if (ok) { ui.page = (ui.stack.pop() || [null])[0]; render(); }
+      document.body.classList.remove('settling'); reset();
+      if (ok) window.scrollTo(0, y);
+    }, ms + 20);
+  };
+  addEventListener('touchend', () => { if (g && !g.ending) finish(g.v > .35 || (g.x > innerWidth * .38 && g.v > -.2)); });
+  addEventListener('touchcancel', () => { if (g && !g.ending) finish(false); });
+})();
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeSheet();
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.target.click(); }
@@ -1237,7 +1311,7 @@ async function loadSeed() {
   try { S = JSON.parse(localStorage.getItem(KEY)); } catch { S = null; }
   if (!S) { S = (await loadSeed()) || blank(); }
   S = normalise(S); save();
-  applyTheme(); fitStatusBar(); engrave(); render(); entrance();
+  applyTheme(); fitStatusBar(); engrave(); render(); welcome();
   addEventListener('resize', fitStatusBar);
   if (S.prefs.tilt) addEventListener('click', startTilt, { once: true });
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => { });
